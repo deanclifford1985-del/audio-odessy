@@ -12,7 +12,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // The game is served live from Netlify or Replit, so story and app updates reach phones without
 // an App Store resubmission. Change gameUrl in app.json to point at your deployed game.
-const GAME_URL = Constants.expoConfig?.extra?.gameUrl || 'https://audio-odessy.netlify.app';
+const GAME_URL = Constants.expoConfig?.extra?.gameUrl || 'https://audioodyssey.netlify.app';
 const GAME_HOST = GAME_URL.replace(/^https?:\/\//, '').split('/')[0];
 
 // Lets the web game ask for native touches: window.AUDIO_ODESSY_NATIVE?.haptic('light')
