@@ -1,0 +1,46 @@
+entrypoint = "src/server/node.ts"
+modules = ["web", "nodejs-20", "bash"]
+run = ["bash", "start.sh"]
+
+[deployment]
+build = ["sh", "-c", "npm ci --no-audit --no-fund && npm run build && npm run build:server"]
+run = ["sh", "-c", "NODE_ENV=production npm start"]
+deploymentTarget = "autoscale"
+
+[[ports]]
+localPort = 5000
+externalPort = 80
+
+[[ports]]
+localPort = 3000
+externalPort = 3000
+
+[[ports]]
+localPort = 8081
+externalPort = 8081
+
+[nix]
+channel = "stable-25_05"
+
+[workflows]
+runButton = "Project"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Audio Odessy"
+
+[[workflows.workflow]]
+name = "Audio Odessy"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "bash start.sh"
+
+[workflows.workflow.metadata]
+outputType = "webview"

@@ -1,0 +1,31 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+  # Durable generation via background function + polling (safe under the 10 s streaming limit).
+  # Set to "stream" only if your site's function limit comfortably exceeds a full passage.
+  VITE_GENERATION_MODE = "background"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    # Only this site and the Replit phone-preview page may frame the game.
+    Content-Security-Policy = "frame-ancestors 'self' https://*.replit.dev https://*.replit.app"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
