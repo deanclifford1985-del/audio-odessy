@@ -9,7 +9,7 @@ if [ "$MODE" = mobile ]; then
   [ -d node_modules/qrcode ] || npm ci --no-audit --no-fund
   export EXPO_PACKAGER_PROXY_URL="https://$REPLIT_DEV_DOMAIN" REACT_NATIVE_PACKAGER_HOSTNAME="$REPLIT_DEV_DOMAIN"
   npx expo start --port 8081 &
-  exec node preview.js
+  PORT=5000 exec node preview.js   # the port the Replit web address points at
 else
   [ -d node_modules ] || npm ci --no-audit --no-fund
   npm run build && npm run build:server && exec npm start

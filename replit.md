@@ -6,7 +6,7 @@ The repository lives on GitHub; Replit imports it. Keep changes focused and run 
 - **Audio Odessy** (the game): press Run. `start.sh` builds the web app and starts
   `dist-server/server.mjs` on port 5000 (web app + `/api`). Story text streams directly.
 - **Audio Odessy Mobile**: add the Secret `AUDIO_ODESSY_MODE = mobile`, then press Run.
-  Expo starts on 8081 and a phone-preview page with a QR code for Expo Go opens on 3000.
+  Expo starts on 8081; the phone-preview page with the Expo Go QR code opens at the Repl web address (port 5000).
 
 ## Secrets (game project)
 - `AI_PROVIDER` = `mock` (no key, free) | `anthropic` | `openai`
