@@ -56,7 +56,7 @@ const wrap = async <T,>(p: Promise<T>): Promise<T> => {
 
 export class LocalApi implements Api {
   readonly mode = 'local' as const;
-  private svc = new StoryService({ store: new LocalStorageStore(), master: new MockStoryMaster({ charDelayMs: 14 }) });
+  private svc = new StoryService({ devCheckpoints: true, store: new LocalStorageStore(), master: new MockStoryMaster({ charDelayMs: 14 }) });
   create(b: Parameters<Api['create']>[0]) {
     return wrap(this.svc.create(b));
   }

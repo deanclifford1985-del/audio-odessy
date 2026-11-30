@@ -38,6 +38,8 @@ export interface ServiceOptions {
   master: StoryMaster;
   now?: () => number;
   limiter?: RateLimiter;
+  /** Allow developer checkpoints (never on by default in production). */
+  devCheckpoints?: boolean;
 }
 
 export class StoryService {
@@ -45,8 +47,10 @@ export class StoryService {
   private master: StoryMaster;
   private now: () => number;
   private limiter: RateLimiter;
+  readonly devCheckpoints: boolean;
 
   constructor(opts: ServiceOptions) {
+    this.devCheckpoints = !!opts.devCheckpoints;
     this.store = opts.store;
     this.master = opts.master;
     this.now = opts.now ?? Date.now;
@@ -105,8 +109,10 @@ export class StoryService {
 
   // ───────────── Public operations ─────────────
 
-  async create(body: { title?: string; scenarioId?: string; seats?: number; name?: string }, ip = 'local') {
+  async create(body: { title?: string; scenarioId?: string; seats?: number; name?: string; checkpointId?: string }, ip = 'local') {
     this.limit(`create:${ip}`, 10, 3600_000);
+    const checkpointId = body.checkpointId ? String(body.checkpointId) : undefined;
+    if (checkpointId && !this.devCheckpoints) throw new GameError('checkpoints_off', 'Developer checkpoints are not enabled on this server.', 403);
     const token = newSessionToken();
     const { state, participantId } = createStory({
       title: String(body.title ?? ''),
@@ -115,6 +121,7 @@ export class StoryService {
       hostName: String(body.name ?? ''),
       tokenHash: await sha256Hex(token),
       now: this.now(),
+      checkpointId,
     });
     await this.store.create(state);
     return { storyId: state.id, token, view: await this.viewFor(state, participantId) };

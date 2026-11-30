@@ -128,3 +128,7 @@ One GitHub repo covers all of it, the same way Boomtown is set up:
 - **iPhone / Android:** `mobile/`, an Expo WebView shell that loads the live game (TestFlight / App Store)
 
 See **DEPLOY.md** for the step-by-step.
+
+## Storylines
+- **After the Silence:** post-apocalyptic; Dean from Bunker 499, Tracy leading Bunker 412.
+- **Ashfall: The Forgotten Lineage:** fantasy; Dean summoned across the Ashfall, Tracy the Academy's Arrival Steward. Adapted from Dean's original campaign (see `src/shared/scenarioAshfall.ts` for provenance-tagged canon).

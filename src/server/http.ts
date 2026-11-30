@@ -35,7 +35,7 @@ export async function handleApi(req: Request, service: StoryService, ip: string)
 
     switch (action) {
       case 'health':
-        return json({ ok: true, provider: service.providerName });
+        return json({ ok: true, provider: service.providerName, devCheckpoints: service.devCheckpoints });
       case 'create':
         return json(await service.create(body, ip));
       case 'join':

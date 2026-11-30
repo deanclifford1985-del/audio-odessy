@@ -13,15 +13,20 @@ GitHub (main) ──► Netlify  (auto-deploys on every push)  ─┐
 Pick **one** host for the live game (the one in `mobile/app.json` → `extra.gameUrl`). Both read the same
 Supabase database, so you can switch later without losing stories.
 
-## 1. Database (once)
-Create a free Supabase project and run `supabase/migrations/0001_init.sql` in its SQL editor.
-Keep `SUPABASE_URL` and the **service role** key for the steps below. Never put them in a `VITE_` variable.
+## 1. Saving stories
+- **Netlify:** nothing to set up. Without Supabase, stories are kept in **Netlify Blobs** automatically. Blobs is durable,
+  and both Netlify functions (the API and the background Story Master) share it.
+- **Replit:** stories are saved as files in `.data/`, which is fine in the workspace. A Replit *deployment* loses them when it republishes.
+- **To share one library between Netlify and Replit**, create a free Supabase project, run
+  `supabase/migrations/0001_init.sql` in its SQL editor, and set `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` on both hosts.
+  These keys are server-side only. Never put them in a `VITE_` variable.
 
 ## 2a. Netlify (recommended: auto-deploys on push)
 1. Netlify → **Add new site → Import an existing project → GitHub** → pick `audio-odessy`.
    The build settings are read from `netlify.toml`.
-2. Site settings → Environment variables: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `AI_PROVIDER`
-   (`mock` for free testing, or `anthropic` / `openai` plus `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`).
+2. Site settings → Environment variables: `AI_PROVIDER` (`mock` = the free built-in Story Master, or `anthropic` / `openai`
+   plus `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, marked secret). Add the Supabase keys only if you use Supabase.
+   `ALLOW_MEMORY_STORE` is no longer needed on Netlify.
 3. Deploy. From then on, every push to `main` redeploys automatically.
 
 ## 2b. Replit (always-on server, text streams directly)
@@ -36,3 +41,9 @@ Keep `SUPABASE_URL` and the **service role** key for the steps below. Never put 
 3. Build and submit: see `mobile/README.md` (`eas build` then `eas submit`).
 
 Game updates never need a new App Store build. Only changes inside `mobile/` (icon, name, native features) do.
+
+## Storylines
+- **After the Silence:** Dean (Bunker 499) and Tracy (Bunker 412), 2 to 4 readers.
+- **Ashfall: The Forgotten Lineage:** Dean on the Ashfall road and Tracy, the Academy's Arrival Steward, with 2 readers.
+  Developer checkpoint (just before Rowan in the Valley of Becoming): open the menu with `?dev=1`. It only works where the
+  server allows it: local dev, the standalone preview, or a host with `ALLOW_DEV_CHECKPOINTS=true`.

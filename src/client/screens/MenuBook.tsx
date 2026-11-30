@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ART } from '../art';
+import { ART, coverArt } from '../art';
+import { CATALOG, catalogEntry } from '../../shared/catalog';
 import { ApiError, decodeSeatKey, encodeSeatKey, getApi, loadSeats, saveSeat, type SeatRecord } from '../api';
 import { Compass, Flourish, IconChevron, IconChevronLeft, IconBookmark, IconJoin, IconLibrary, IconNewStory, IconSettings } from '../icons';
 import { useSettings, type WritingSpeed } from '../settings';
@@ -117,11 +118,23 @@ function Spread({ left, right }: { left: ReactNode; right: ReactNode }) {
 
 export function NewStory({ go }: { go: (n: Nav) => void }) {
   const { settings, update } = useSettings();
-  const [title, setTitle] = useState('After the Silence');
+  const [storyId, setStoryId] = useState(CATALOG[0].id);
+  const story = catalogEntry(storyId);
+  const [title, setTitle] = useState(story.title);
   const [seats, setSeats] = useState(2);
   const [name, setName] = useState(settings.displayName);
+  const [checkpoint, setCheckpoint] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const devMode = typeof location !== 'undefined' && new URLSearchParams(location.search).has('dev');
+  const choose = (id: string) => {
+    const next = catalogEntry(id);
+    // Keep a title the host typed; otherwise follow the chosen story.
+    if (!title.trim() || CATALOG.some((c) => c.title === title)) setTitle(next.title);
+    if (!next.seatOptions.includes(seats)) setSeats(next.seatOptions[0]);
+    setCheckpoint('');
+    setStoryId(id);
+  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return setErr('Please tell the book your name.');
@@ -129,7 +142,7 @@ export function NewStory({ go }: { go: (n: Nav) => void }) {
     setErr(null);
     try {
       const api = await getApi();
-      const r = await api.create({ title, scenarioId: 'after-the-silence', seats, name });
+      const r = await api.create({ title, scenarioId: story.id, seats, name, ...(checkpoint ? { checkpointId: checkpoint } : {}) });
       update({ displayName: name.trim() });
       saveSeat({ storyId: r.storyId, token: r.token, title: r.view.title, lastOpened: Date.now() });
       go({ to: 'story', storyId: r.storyId, token: r.token });
@@ -146,13 +159,18 @@ export function NewStory({ go }: { go: (n: Nav) => void }) {
             <BackLink go={go} />
             <h2 className="pagehead">Begin a New Story</h2>
             <Flourish className="pagehead__flourish" />
-            <h3 className="scenario__title">After the Silence</h3>
-            <p className="scenario__text">
-              Artificial intelligence turned on its makers, and the war that followed nearly ended everyone. A chosen few went underground with a year of food. Now the bunkers are opening.
-            </p>
-            <p className="scenario__text">
-              The surface is safer. Not safe. Each reader steps out of a different door, and the story finds its own way to bring you together &mdash; or not.
-            </p>
+            <div className="storypick" role="radiogroup" aria-label="Choose a story">
+              {CATALOG.map((c) => (
+                <button type="button" role="radio" aria-checked={c.id === story.id} key={c.id} className={`storypick__btn${c.id === story.id ? ' is-on' : ''}`} onClick={() => choose(c.id)}>
+                  <span className="storypick__cover" style={{ backgroundImage: `url(${coverArt(c.cover)})` }} aria-hidden />
+                  <span className="storypick__title">{c.title}</span>
+                </button>
+              ))}
+            </div>
+            <h3 className="scenario__title">{story.subtitle}</h3>
+            {story.blurb.map((p) => (
+              <p className="scenario__text" key={p.slice(0, 24)}>{p}</p>
+            ))}
           </>
         }
         right={
@@ -164,18 +182,29 @@ export function NewStory({ go }: { go: (n: Nav) => void }) {
             <fieldset className="field">
               <legend className="field__label">Readers at the table</legend>
               <div className="seg" role="radiogroup" aria-label="Number of readers">
-                {[2, 3, 4].map((n) => (
+                {story.seatOptions.map((n) => (
                   <button type="button" role="radio" aria-checked={seats === n} key={n} className={`seg__btn${seats === n ? ' is-on' : ''}`} onClick={() => setSeats(n)}>
                     {n}
                   </button>
                 ))}
               </div>
-              <span className="field__hint">{seats === 2 ? 'Dean (Bunker 499) and Tracy (Bunker 412).' : 'Dean and Tracy, plus survivors of other bunkers.'}</span>
+              <span className="field__hint">{story.seatHint[seats]}</span>
             </fieldset>
             <label className="field">
               <span className="field__label">Your name</span>
               <input value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} placeholder="How the others will know you" />
             </label>
+            {devMode && story.checkpoints?.length ? (
+              <label className="field">
+                <span className="field__label">Start from (developers only)</span>
+                <select value={checkpoint} onChange={(e) => setCheckpoint(e.target.value)}>
+                  <option value="">The beginning</option>
+                  {story.checkpoints.map((c) => (
+                    <option value={c.id} key={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             {err && <p className="form__error" role="alert">{err}</p>}
             <LeatherButton type="submit" icon={<IconNewStory />} disabled={busy}>{busy ? 'Binding the pages…' : 'Create the Book'}</LeatherButton>
           </form>
@@ -277,7 +306,7 @@ export function Library({ go }: { go: (n: Nav) => void }) {
                   onClick={() => go({ to: 'story', storyId: seat.storyId, token: seat.token, intro: true, novel: n?.characterId })}
                   aria-label={`${summary.title}${n ? `, the novel of ${n.name}` : ''}, ${summary.status === 'completed' ? 'completed' : summary.status === 'lobby' ? 'gathering readers' : 'in progress'}. Open.`}
                 >
-                  <span className="bookcover__art" style={{ backgroundImage: `url(${ART.cover})` }} aria-hidden />
+                  <span className="bookcover__art" style={{ backgroundImage: `url(${coverArt(catalogEntry(summary.scenarioId).cover)})` }} aria-hidden />
                   <span className="bookcover__title">{summary.title}</span>
                   {n && <span className="bookcover__novel">{n.name}</span>}
                   <span className={`bookcover__status is-${summary.status}`}>{summary.status === 'completed' ? 'Completed' : summary.status === 'lobby' ? 'Gathering' : 'In progress'}</span>

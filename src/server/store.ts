@@ -107,13 +107,16 @@ export class FileStore extends MemoryStore {
   protected override async flush(id: ID) {
     const { fs, path } = await this.fs();
     await fs.mkdir(this.dir, { recursive: true });
-    const tmp = path.join(this.dir, `${id}.story.json.tmp`);
+    // A unique temp file per write: two commits flushing at once must never rename each other's file.
+    const tmp = path.join(this.dir, `${id}.story.json.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`);
     await fs.writeFile(tmp, this.stories.get(id)!);
     await fs.rename(tmp, path.join(this.dir, `${id}.story.json`));
   }
   protected override async flushSide(id: ID) {
     const { fs, path } = await this.fs();
     await fs.mkdir(this.dir, { recursive: true });
-    await fs.writeFile(path.join(this.dir, `${id}.side.json`), JSON.stringify(this.side.get(id) ?? {}));
+    const tmp = path.join(this.dir, `${id}.side.json.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`);
+    await fs.writeFile(tmp, JSON.stringify(this.side.get(id) ?? {}));
+    await fs.rename(tmp, path.join(this.dir, `${id}.side.json`));
   }
 }

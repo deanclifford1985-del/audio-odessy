@@ -19,6 +19,9 @@ export function getService(): Promise<StoryService> {
     SUPABASE_URL: env('SUPABASE_URL'),
     SUPABASE_SERVICE_ROLE_KEY: env('SUPABASE_SERVICE_ROLE_KEY'),
     ALLOW_MEMORY_STORE: env('ALLOW_MEMORY_STORE'),
+    // Without Supabase, stories live in Netlify Blobs: shared by the API and background functions, durable, zero setup.
+    USE_NETLIFY_BLOBS: env('USE_NETLIFY_BLOBS') ?? 'true',
+    ALLOW_DEV_CHECKPOINTS: env('ALLOW_DEV_CHECKPOINTS'),
   }).catch((e) => {
     service = null;
     throw e;

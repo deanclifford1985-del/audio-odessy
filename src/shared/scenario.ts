@@ -11,8 +11,30 @@ export interface CharacterTemplate {
   objectives: string[];
   inventory: { key: string; name: string; category: ItemCategory; quantity: number; unit: string; condition?: string }[];
   openerArt: string;
+  /** Title of this character's first chapter. */
+  openingTitle?: string;
   /** If true, the participant's display name becomes the character name. */
   nameFromPlayer?: boolean;
+}
+
+export type Provenance = 'recovered' | 'authored' | 'unknown';
+
+/** A developer-only start point (e.g. just before a scene recovered from the original play). */
+export interface Checkpoint {
+  id: string;
+  label: string;
+  act: 1 | 2 | 3 | 4 | 5;
+  milestones: string[];
+  actBeats: number;
+  locationId: string;
+  chapterTitle: string;
+  art: string;
+  /** Scripted opening the Story Master starts from. */
+  openingKey: string;
+  discovered: string[];
+  npcsKnown: string[];
+  facts: Record<string, string[]>;
+  summaries: Record<string, string>;
 }
 
 export interface ActDef {
@@ -39,6 +61,25 @@ export interface Scenario {
   acts: ActDef[];
   /** Story Master–only canon. Lives on the server; never sent to a reader. */
   secrets: string[];
+  /** Scenario-specific hard rules for the Story Master. */
+  rules?: string[];
+  /** Canon tagged with where it came from. */
+  lore?: { text: string; provenance: Provenance }[];
+  /** NPCs that exist from the start (who already knows them is set per character id). */
+  npcs?: { name: string; description: string; hiddenMotive?: string; knownBy: string[]; provenance: Provenance }[];
+  /** Chapter titles after the first, in order. */
+  chapterTitles: string[];
+  /** Chapter-opener art: for a traveller's chapters, a resident's, and shared chapters (cycled by chapter number). */
+  art: { traveller: string[]; resident: string[]; shared: string[] };
+  /** How the roads meet: the chapter, its art, and what the waiting character is told (placeholders {place}, {counterpart}). */
+  convergence: { title: string; art: string; notice: string };
+  /** Reason recorded for the starting kit. */
+  startingKitReason: string;
+  /** What the waiting character hears as the traveller nears (one line per APPROACH_SIGNS threshold). */
+  approachSigns: string[];
+  /** How backstory echoes travel before the characters meet. */
+  echo: { triggers: RegExp; toResident: string; toTraveller: string; other: string; aboutTraveller: string; aboutResident: string };
+  checkpoints?: Checkpoint[];
 }
 
 const commonKit = (extra: CharacterTemplate['inventory']): CharacterTemplate['inventory'] => [
@@ -189,6 +230,26 @@ export const AFTER_THE_SILENCE: Scenario = {
     'Elias Hart suspects the Instruction is too convenient.',
     'The elders hold the Traveller\u2019s annex: pages the Council left about the selected leader. The Council already knows Dean\u2019s history, so whatever Dean\u2019s reader establishes about his past may appear in the annex. This is a clue to how closely the Council has been watching.',
   ],
+  chapterTitles: ['After the Silence', 'The Open Road', 'Voices in the Static', 'What the Rain Keeps', 'Embers and Iron', 'The Long Light', 'Salt and Signal', 'A Map of Small Mercies'],
+  art: { traveller: ['road'], resident: ['settlement'], shared: ['convergence'] },
+  convergence: {
+    title: 'Where the Roads Meet',
+    art: 'convergence',
+    notice: 'A traveller has come up the road to {place}, alone and road-worn, asking for {counterpart} by name.',
+  },
+  startingKitReason: 'Carried out of the bunker',
+  approachSigns: [
+    'Two nights running, the lookouts have seen a single campfire far down the south road \u2014 one traveller, maybe two, and coming this way.',
+    'A scavenging party came back with news: a lone man on the old highway, a day or so out, walking toward the valley like someone who knows exactly where he is going.',
+  ],
+  echo: {
+    triggers: /\b(traveller|traveler|instruction|annex|who (?:is|was) he|what do we know|412|who(?:'s| is) there|the camp|the girl|tracy|dean)\b/i,
+    toResident: 'The Traveller\u2019s annex: a few typed pages the Council left with the elders about the traveller. The pages do not give his name.',
+    toTraveller: 'Talk on the road from someone who passed through {place} and saw its camp, or a fragment on the radio. They never give her name.',
+    other: 'Word passed along by travellers or the radio.',
+    aboutTraveller: 'the traveller',
+    aboutResident: 'the young woman who leads {origin}',
+  },
   initialKnowledge: {
     dean: { locationIds: [], rumoured: ['bunker-412'], facts: ['Sealed exit order: \u201cProceed to Bunker 412.\u201d Coordinates, a seal, no reason given.'] },
     tracy: {
@@ -201,4 +262,6 @@ export const AFTER_THE_SILENCE: Scenario = {
   },
 };
 
-export const SCENARIOS: Record<string, Scenario> = { [AFTER_THE_SILENCE.id]: AFTER_THE_SILENCE };
+import { ASHFALL } from './scenarioAshfall';
+
+export const SCENARIOS: Record<string, Scenario> = { [AFTER_THE_SILENCE.id]: AFTER_THE_SILENCE, [ASHFALL.id]: ASHFALL };

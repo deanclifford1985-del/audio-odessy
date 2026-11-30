@@ -53,6 +53,8 @@ export interface Scene {
   autoTarget?: number;
   /** The writing moment the Story Master has opened for the reader(s) of this scene. */
   moment?: Moment | null;
+  /** A scripted opening this scene starts from (e.g. a developer checkpoint). */
+  openingKey?: string;
   createdAt: number;
 }
 
@@ -299,6 +301,8 @@ export interface StoryState {
   backstory: BackstoryFact[];
   /** Completed-novel visibility must be agreed by every participant. Default private to participants. */
   visibilityVotes: Record<ID, 'participants'>;
+  /** Developer checkpoint the story was started from, if any (never used for normal play). */
+  checkpointId?: string;
 }
 
 // ───────────── Story Master contract ─────────────
@@ -364,9 +368,18 @@ export interface StoryMasterOutput {
 
 export interface StoryMasterInput {
   storyTitle: string;
-  scenario: { premise: string; tone: string; canonNotes: string[] };
+  scenario: {
+    id: string;
+    premise: string;
+    tone: string;
+    canonNotes: string[];
+    /** Scenario-specific hard rules (e.g. never write a protagonist's speech or choices). */
+    rules?: string[];
+    /** Canon with its provenance: recovered from the original play, authored for this adaptation, or unknown. */
+    lore?: { text: string; provenance: 'recovered' | 'authored' | 'unknown' }[];
+  };
   perspective: { id: string; name: string; origin: string; blurb: string }[];
-  scene: { chapter: number; title: string; shared: boolean; beat: number };
+  scene: { chapter: number; title: string; shared: boolean; beat: number; openingKey?: string };
   summary: string;
   recentPassages: { kind: Passage['kind']; author: string | null; text: string }[];
   playerInputs: { characterId: string; characterName: string; text: string | null; pass: boolean }[];
@@ -401,6 +414,7 @@ export interface StoryMasterInput {
 
 export interface ClientStoryView {
   id: ID;
+  scenarioId: string;
   title: string;
   status: StoryStatus;
   revision: number;
@@ -409,7 +423,7 @@ export interface ClientStoryView {
   seats: number;
   me: { participantId: ID; displayName: string; characterId: ID | null; isHost: boolean };
   participants: { id: ID; displayName: string; characterName: string | null; online: boolean; isHost: boolean }[];
-  characters: { id: ID; name: string; origin: string; blurb: string; claimed: boolean; claimedByMe: boolean }[];
+  characters: { id: ID; name: string; origin: string; blurb: string; claimed: boolean; claimedByMe: boolean; art?: string }[];
   passages: Passage[];
   scene: {
     id: ID;
@@ -444,6 +458,8 @@ export interface ClientStoryView {
 
 export interface StorySummary {
   id: ID;
+  /** Older saves may not carry it; treat a missing value as After the Silence. */
+  scenarioId?: string;
   title: string;
   status: StoryStatus;
   authors: string[];

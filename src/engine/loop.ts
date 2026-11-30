@@ -197,15 +197,13 @@ export function arcBrief(state: StoryState, scene: Scene): StoryMasterInput['arc
   };
 }
 
-const ASKS_ABOUT_OTHER = /\b(traveller|traveler|instruction|annex|who (?:is|was) he|what do we know|412|who(?:'s| is) there|the camp|the girl|tracy|dean)\b/i;
-
 /** Before the roads meet, pieces of each character's established history reach the other through believable channels. */
 export function echoesFor(state: StoryState, scene: Scene, job: GenerationJob): { factId: ID; to: ID }[] {
   if (scene.shared) return []; // once they've met, they tell each other directly
   const to = scene.perspective[0];
   const asked = job.contributionIds
     .map((id) => state.contributions.find((c) => c.id === id))
-    .some((c) => c && !c.pass && ASKS_ABOUT_OTHER.test(c.text));
+    .some((c) => c && !c.pass && getScenario(state.scenarioId).echo.triggers.test(c.text));
   const alreadyThisScene = (state.backstory ?? []).some((b) => b.echoedTo.includes(to) && b.sceneId !== null && state.generationJobs.some((j) => j.sceneId === scene.id && (j.echoIds ?? []).some((e) => e.factId === b.id && e.to === to)));
   if (!asked && (alreadyThisScene || scene.beat < 2)) return [];
   return (state.backstory ?? [])
@@ -215,10 +213,10 @@ export function echoesFor(state: StoryState, scene: Scene, job: GenerationJob): 
 }
 
 function echoChannel(state: StoryState, to: Character, about: Character): string {
-  if (about.journey && !to.journey)
-    return 'The Traveller\u2019s annex: a few typed pages the Council left with the elders about the traveller. The pages do not give his name.';
-  if (to.journey) return `Talk on the road from someone who passed through ${state.locations.find((l) => l.id === to.journey!.targetLocationId)?.name ?? 'the valley'} and saw its camp, or a fragment on the radio. They never give her name.`;
-  return 'Word passed along by travellers or the radio.';
+  const echo = getScenario(state.scenarioId).echo;
+  if (about.journey && !to.journey) return echo.toResident;
+  if (to.journey) return echo.toTraveller.replace('{place}', state.locations.find((l) => l.id === to.journey!.targetLocationId)?.name ?? 'the place ahead');
+  return echo.other;
 }
 
 /** A paragraph's identity for repeat detection: its first words, normalised. */
@@ -296,9 +294,9 @@ export function buildMasterInput(state: StoryState, job: GenerationJob): StoryMa
 
   return {
     storyTitle: state.title,
-    scenario: { premise: scenario.premise, tone: scenario.tone, canonNotes: scenario.canonNotes },
+    scenario: { id: scenario.id, premise: scenario.premise, tone: scenario.tone, canonNotes: scenario.canonNotes, rules: scenario.rules, lore: scenario.lore },
     perspective: persp.map((c) => ({ id: c.id, name: c.name, origin: c.origin, blurb: c.blurb })),
-    scene: { chapter: scene.chapter, title: scene.title, shared: scene.shared, beat: scene.beat },
+    scene: { chapter: scene.chapter, title: scene.title, shared: scene.shared, beat: scene.beat, ...(scene.openingKey ? { openingKey: scene.openingKey } : {}) },
     summary: scene.perspective.map((id) => state.summaries[id]).filter(Boolean).join('\n'),
     recentPassages: recent,
     playerInputs: contributions.map((c) => ({ characterId: c.characterId, characterName: charOf(state, c.characterId).name, text: c.pass ? null : c.text, pass: c.pass })),
@@ -330,7 +328,8 @@ export function buildMasterInput(state: StoryState, job: GenerationJob): StoryMa
       const fact = (state.backstory ?? []).find((b) => b.id === e.factId);
       if (!fact) return [];
       const about = charOf(state, fact.characterId);
-      return [{ toCharacterId: e.to, about: about.journey ? 'the traveller' : `the young woman who leads ${about.origin}`, fact: fact.text, channel: echoChannel(state, charOf(state, e.to), about) }];
+      const echo = scenario.echo;
+      return [{ toCharacterId: e.to, about: about.journey ? echo.aboutTraveller : echo.aboutResident.replace('{origin}', about.origin), fact: fact.text, channel: echoChannel(state, charOf(state, e.to), about) }];
     }),
     journeyGate: Object.fromEntries(persp.map((c) => [c.name, c.journey ? (meetingGateOpen(state, c) ? 'open' : 'hold') : null])),
   };
@@ -517,10 +516,7 @@ export function applyOutput(state: StoryState, jobId: ID, attempt: number, raw: 
     // The person waiting at the far end starts to notice the traveller long before they meet.
     const other = counterpartOf(state, c);
     if (other && !persp.includes(other.id)) {
-      const texts = [
-        'Two nights running, the lookouts have seen a single campfire far down the south road \u2014 one traveller, maybe two, and coming this way.',
-        'A scavenging party came back with news: a lone man on the old highway, a day or so out, walking toward the valley like someone who knows exactly where he is going.',
-      ];
+      const texts = getScenario(state.scenarioId).approachSigns;
       APPROACH_SIGNS.forEach((threshold, i) => {
         if (c.journey!.milesRemaining <= threshold && c.journey!.signsSent <= i) {
           c.journey!.signsSent = i + 1;
@@ -674,7 +670,7 @@ export function applyOutput(state: StoryState, jobId: ID, attempt: number, raw: 
         fromCharacterId: c.id,
         toCharacterId: counterpart.id,
         kind: 'traveler',
-        perceivable: `A traveller has come up the road to ${target?.name ?? 'the bunker'}, alone and road-worn, asking for ${counterpart.name} by name.`,
+        perceivable: getScenario(state.scenarioId).convergence.notice.replace('{place}', target?.name ?? 'the gate').replace('{counterpart}', counterpart.name),
         deliverAfterWorldTime: 0,
         delivered: false,
         convergence: true,
@@ -692,7 +688,7 @@ export function applyOutput(state: StoryState, jobId: ID, attempt: number, raw: 
     scene.status = 'closed';
     scene.awaiting = [];
     pushEvent(state, 'scene-closed', { sceneId: scene.id }, persp, scene.id, now);
-    const title = cleanText(endChapter?.nextTitle, 60) || nextChapterTitle(scene.chapter + 1);
+    const title = cleanText(endChapter?.nextTitle, 60) || nextChapterTitle(scene.chapter + 1, state.scenarioId);
     const next = openScene(state, persp, scene.chapter + 1, title, now, chapterArt(state, persp));
     queueJob(state, next, [], now);
     return true;
@@ -732,17 +728,19 @@ function beginConvergence(state: StoryState, ids: ID[], now: number) {
   const t = Math.max(...chars.map((c) => c.worldTime));
   for (const c of chars) c.worldTime = t;
   const chapter = Math.max(...state.scenes.filter((s) => s.perspective.some((p) => ids.includes(p))).map((s) => s.chapter)) + 1;
-  const scene = openScene(state, ids, chapter, 'Where the Roads Meet', now, 'convergence');
+  const meeting = getScenario(state.scenarioId).convergence;
+  const scene = openScene(state, ids, chapter, meeting.title, now, meeting.art);
   pushEvent(state, 'convergence', { sceneId: scene.id, characters: ids }, ids, scene.id, now);
   queueJob(state, scene, [], now);
 }
 
-const TITLES = ['After the Silence', 'The Open Road', 'Voices in the Static', 'What the Rain Keeps', 'Embers and Iron', 'The Long Light', 'Salt and Signal', 'A Map of Small Mercies'];
-export function nextChapterTitle(n: number) {
-  return TITLES[(n - 1) % TITLES.length];
+export function nextChapterTitle(n: number, scenarioId = 'after-the-silence') {
+  const titles = getScenario(scenarioId).chapterTitles;
+  return titles[(n - 1) % titles.length];
 }
 function chapterArt(state: StoryState, persp: ID[]) {
-  if (persp.length > 1) return 'convergence';
-  const c = charOf(state, persp[0]);
-  return c.journey ? 'road' : 'settlement';
+  const art = getScenario(state.scenarioId).art;
+  const chapter = state.scenes.filter((s) => s.perspective.some((p) => persp.includes(p))).length;
+  const pool = persp.length > 1 ? art.shared : charOf(state, persp[0]).journey ? art.traveller : art.resident;
+  return pool[chapter % pool.length];
 }

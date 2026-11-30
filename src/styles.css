@@ -126,6 +126,14 @@ button:disabled { cursor: not-allowed; }
 .scenario__title { font-family: var(--script); font-weight: 400; font-size: clamp(30px, 3.2vw, 44px); margin: 0 0 4px; color: #3a1f0b; }
 .scenario__text { font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5; margin: 0 0 .9em; }
 .scenario__text--muted { color: var(--ink-soft); }
+.storypick { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 14px; }
+.storypick__btn { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border: 1.5px solid #a77d3c; border-radius: 8px; background: rgba(255, 248, 228, .6); text-align: left; cursor: pointer; color: var(--ink); }
+.storypick__btn:hover { background: rgba(255, 248, 228, .9); }
+.storypick__btn:focus-visible { outline: 2px solid var(--gold-2); outline-offset: 2px; }
+.storypick__btn.is-on { background: linear-gradient(#5d2c1a, #3b170d); color: var(--gold-1); border-color: var(--gold-2); }
+.storypick__cover { flex: none; width: 34px; height: 46px; border-radius: 2px 4px 4px 2px; background-size: cover; background-position: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .45); }
+.storypick__title { font-family: var(--display); font-size: 14px; line-height: 1.2; }
+.field select { width: 100%; padding: 9px 10px; border-radius: 6px; border: 1px solid #b38b4d; background: rgba(255, 248, 228, .72); font-size: 16px; color: var(--ink); font-family: inherit; }
 .code-sample { font-family: var(--display); letter-spacing: .08em; }
 .backlink { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 4px 0; color: var(--burgundy); font-family: var(--display); font-size: 13px; letter-spacing: .05em; }
 .backlink:hover { text-decoration: underline; }

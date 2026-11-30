@@ -7,12 +7,20 @@ export interface ServerEnv extends ProviderEnv {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   ALLOW_MEMORY_STORE?: string;
   DATA_DIR?: string;
+  /** "true" enables developer checkpoints (e.g. Ashfall's Valley start). Local dev enables them automatically. */
+  ALLOW_DEV_CHECKPOINTS?: string;
+  /** "true" on Netlify: keep stories in Netlify Blobs when Supabase isn't configured. */
+  USE_NETLIFY_BLOBS?: string;
 }
 
 export async function makeStore(env: ServerEnv, opts: { local?: boolean } = {}): Promise<Store> {
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     const { SupabaseStore } = await import('./supabaseStore');
     return new SupabaseStore(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+  }
+  if (env.USE_NETLIFY_BLOBS === 'true') {
+    const { BlobsStore } = await import('./blobsStore');
+    return new BlobsStore();
   }
   if (opts.local) {
     const { FileStore } = await import('./store');
@@ -23,5 +31,5 @@ export async function makeStore(env: ServerEnv, opts: { local?: boolean } = {}):
 }
 
 export async function makeService(env: ServerEnv, opts: { local?: boolean } = {}) {
-  return new StoryService({ store: await makeStore(env, opts), master: await storyMasterFromEnv(env) });
+  return new StoryService({ store: await makeStore(env, opts), master: await storyMasterFromEnv(env), devCheckpoints: env.ALLOW_DEV_CHECKPOINTS === 'true' || (!!opts.local && env.ALLOW_DEV_CHECKPOINTS !== 'false') });
 }

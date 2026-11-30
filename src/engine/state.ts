@@ -1,5 +1,5 @@
 import { newId, newJoinCode } from '../shared/ids';
-import { SCENARIOS } from '../shared/scenario';
+import { SCENARIOS, type Checkpoint } from '../shared/scenario';
 import { compileNovel } from './compile';
 import type {
   Character,
@@ -56,8 +56,11 @@ export function createStory(opts: {
   hostName: string;
   tokenHash: string;
   now: number;
+  /** Developer-only start point; callers must check that checkpoints are allowed. */
+  checkpointId?: string;
 }): { state: StoryState; participantId: ID } {
   const scenario = getScenario(opts.scenarioId);
+  if (opts.checkpointId && !scenario.checkpoints?.some((c) => c.id === opts.checkpointId)) throw new GameError('unknown_checkpoint', 'That checkpoint does not exist.');
   const seats = Math.max(MIN_SEATS, Math.min(MAX_SEATS, Math.floor(opts.seats) || 2, scenario.characters.length));
   const title = cleanText(opts.title, 80) || scenario.title;
   const hostName = cleanName(opts.hostName);
@@ -102,7 +105,7 @@ export function createStory(opts: {
     locations: scenario.locations.map((l) => ({ ...l, discoveredBy: [], rumouredBy: [], visitedBy: [] })),
     inventoryItems: [],
     inventoryEvents: [],
-    npcs: [],
+    npcs: (scenario.npcs ?? []).map((n) => ({ id: newId('npc'), name: n.name, description: n.description, hiddenMotive: n.hiddenMotive, knownBy: [], groupOf: null })),
     relationships: [],
     readingProgress: {},
     generationJobs: [],
@@ -111,6 +114,7 @@ export function createStory(opts: {
     arc: { act: 1, milestones: {}, actBeats: 0 },
     backstory: [],
     visibilityVotes: {},
+    ...(opts.checkpointId ? { checkpointId: opts.checkpointId } : {}),
   };
   return { state, participantId };
 }
@@ -199,13 +203,51 @@ export function startStory(state: StoryState, participantId: ID, now: number) {
     for (const it of t.inventory) {
       const itemId = newId('itm');
       state.inventoryItems.push({ id: itemId, ownerCharacterId: c.id, ...it });
-      state.inventoryEvents.push({ id: newId('ive'), itemId, ownerCharacterId: c.id, kind: 'acquire', delta: it.quantity, reason: 'Carried out of the bunker', sceneId: null, at: now });
+      state.inventoryEvents.push({ id: newId('ive'), itemId, ownerCharacterId: c.id, kind: 'acquire', delta: it.quantity, reason: scenario.startingKitReason, sceneId: null, at: now });
+    }
+    for (const n of scenario.npcs ?? []) {
+      const npc = state.npcs.find((x) => x.name === n.name);
+      if (npc && n.knownBy.includes(c.id)) addUnique(npc.knownBy, c.id);
+    }
+    for (const lid of init?.locationIds ?? []) {
+      const l = state.locations.find((x) => x.id === lid);
+      if (l) addUnique(l.discoveredBy, c.id);
     }
     state.summaries[c.id] = '';
-    const scene = openScene(state, [c.id], 1, 'After the Silence', now, t.openerArt);
-    queueJob(state, scene, [], now);
   }
-  pushEvent(state, 'story-started', { characters: state.characters.map((c) => c.id) }, 'all', null, now);
+
+  const checkpoint = state.checkpointId ? scenario.checkpoints?.find((x) => x.id === state.checkpointId) : undefined;
+  if (checkpoint && state.characters.length > 1) startAtCheckpoint(state, checkpoint, now);
+  else
+    for (const c of state.characters) {
+      const t = scenario.characters.find((x) => x.id === c.id)!;
+      const scene = openScene(state, [c.id], 1, t.openingTitle ?? scenario.chapterTitles[0] ?? scenario.title, now, t.openerArt);
+      queueJob(state, scene, [], now);
+    }
+  pushEvent(state, 'story-started', { characters: state.characters.map((c) => c.id), checkpoint: state.checkpointId ?? null }, 'all', null, now);
+}
+
+/** Developer checkpoint: skip the separate openings and begin together at a recovered moment. Old saves are untouched. */
+function startAtCheckpoint(state: StoryState, cp: Checkpoint, now: number) {
+  const ids = state.characters.map((c) => c.id);
+  state.arc = { act: cp.act, milestones: Object.fromEntries(cp.milestones.map((m) => [m, { at: now, sceneId: null }])), actBeats: cp.actBeats };
+  for (const c of state.characters) {
+    c.locationId = cp.locationId;
+    c.journey = undefined;
+    for (const lid of cp.discovered) {
+      const l = state.locations.find((x) => x.id === lid);
+      if (l) {
+        addUnique(l.discoveredBy, c.id);
+        addUnique(l.visitedBy, c.id);
+      }
+    }
+    for (const text of cp.facts[c.id] ?? []) (state.knowledge[c.id] ??= []).push({ id: newId('fct'), kind: 'event', text, sceneId: null, at: now });
+    state.summaries[c.id] = cp.summaries[c.id] ?? '';
+  }
+  for (const n of state.npcs) if (cp.npcsKnown.includes(n.name)) for (const id of ids) addUnique(n.knownBy, id);
+  const scene = openScene(state, ids, 1, cp.chapterTitle, now, cp.art);
+  scene.openingKey = cp.openingKey;
+  queueJob(state, scene, [], now);
 }
 
 export function addUnique<T>(arr: T[], v: T) {
@@ -352,6 +394,7 @@ export function buildView(state: StoryState, participantId: ID, now: number, opt
     updatedAt: state.updatedAt,
     joinCode: me.isHost && state.status === 'lobby' ? state.joinCode : null,
     seats: state.seats,
+    scenarioId: state.scenarioId,
     me: { participantId: me.id, displayName: me.displayName, characterId: cid, isHost: me.isHost },
     participants: state.participants.map((p) => ({
       id: p.id,
@@ -367,6 +410,7 @@ export function buildView(state: StoryState, participantId: ID, now: number, opt
       blurb: c.blurb,
       claimed: !!c.claimedBy,
       claimedByMe: c.claimedBy === me.id,
+      art: getScenario(state.scenarioId).characters.find((t) => t.id === c.id)?.openerArt,
     })),
     passages,
     scene:
@@ -448,6 +492,7 @@ export function buildSummary(state: StoryState, participantId: ID): StorySummary
   const me = findParticipant(state, participantId);
   return {
     id: state.id,
+    scenarioId: state.scenarioId,
     title: state.title,
     status: state.status,
     authors: state.participants.map((p) => p.displayName),

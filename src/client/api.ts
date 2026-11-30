@@ -13,7 +13,7 @@ export class ApiError extends Error {
 
 export interface Api {
   readonly mode: 'http' | 'local';
-  create(body: { title: string; scenarioId: string; seats: number; name: string }): Promise<{ storyId: string; token: string; view: ClientStoryView }>;
+  create(body: { title: string; scenarioId: string; seats: number; name: string; checkpointId?: string }): Promise<{ storyId: string; token: string; view: ClientStoryView }>;
   join(body: { code: string; name: string }): Promise<{ storyId: string; token: string; view: ClientStoryView }>;
   claim(storyId: string, token: string, characterId: string): Promise<ClientStoryView>;
   start(storyId: string, token: string): Promise<ClientStoryView>;

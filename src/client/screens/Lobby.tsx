@@ -5,7 +5,6 @@ import { chapterArt } from '../art';
 import { Flourish, IconChevronLeft, IconNewStory } from '../icons';
 import { MenuBook, type Nav } from './MenuBook';
 
-const CHARACTER_ART: Record<string, string> = { dean: 'bunker-499', tracy: 'bunker-412' };
 
 export function Lobby({ view, token, api, go, onView }: { view: ClientStoryView; token: string; api: Api; go: (n: Nav) => void; onView: (v: ClientStoryView) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -79,7 +78,7 @@ export function Lobby({ view, token, api, go, onView }: { view: ClientStoryView;
           <h3 className="subhead">Choose who you will be</h3>
           <div className="charcards" role="radiogroup" aria-label="Characters">
             {view.characters.map((c) => {
-              const art = chapterArt(CHARACTER_ART[c.id] ?? 'road');
+              const art = chapterArt(c.art ?? 'road');
               const takenByOther = c.claimed && !c.claimedByMe;
               return (
                 <button

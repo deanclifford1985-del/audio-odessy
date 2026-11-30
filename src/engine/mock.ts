@@ -5,16 +5,17 @@
 import { hash32 } from '../shared/ids';
 import type { StoryMasterInput, StoryMasterOutput } from '../shared/types';
 import type { StoryMaster } from './provider';
+import { ASHFALL_BANK, ASHFALL_BANK_ID } from './mockAshfall';
 
 type Pron = { s: string; o: string; p: string; S: string; P: string };
 const HE: Pron = { s: 'he', o: 'him', p: 'his', S: 'He', P: 'His' };
 const SHE: Pron = { s: 'she', o: 'her', p: 'her', S: 'She', P: 'Her' };
 const THEY: Pron = { s: 'they', o: 'them', p: 'their', S: 'They', P: 'Their' };
-const pron = (id: string) => (id === 'dean' ? HE : id === 'tracy' ? SHE : THEY);
+export const pron = (id: string) => (id === 'dean' ? HE : id === 'tracy' ? SHE : THEY);
 
-type Who = { id: string; name: string };
+export type Who = { id: string; name: string };
 /** {N} name · {s}{o}{p}{S}{P} pronouns · {X} the other character's name (shared scenes). */
-function fill(t: string, who: Who, other?: Who) {
+export function fill(t: string, who: Who, other?: Who) {
   const P = pron(who.id);
   return t
     .replace(/\{N\}/g, who.name)
@@ -153,7 +154,7 @@ const REFLECT: Record<string, string[]> = {
 };
 
 type Moment = { kind: 'free-time' | 'task' | 'turning-point'; framing: string };
-type Hook = { text: string; moment: Moment };
+export type Hook = { text: string; moment: Moment };
 const HOOKS_ROAD: Hook[] = [
   { text: 'Ruth Calder watched {N} across the fire for a long while before she spoke. \u201cSo,\u201d she said at last, poking the embers with a stick. \u201cWho were you, before all this?\u201d', moment: { kind: 'free-time', framing: 'Across the fire, Ruth has asked {N} who {s} was before all this. The night is long and quiet.' } },
   { text: 'At dusk {N} saw smoke rising from a stand of trees off the road — a cookfire, unmistakably, and the faint sound of voices. Company, maybe. Or trouble. Or both.', moment: { kind: 'turning-point', framing: 'Strangers by a cookfire, a hundred yards off the road. They haven’t seen {N} yet.' } },
@@ -327,9 +328,151 @@ export function toNovelProse(raw: string, who: { id: string; name: string }): st
   return t.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => quotes[Number(i)]);
 }
 
+
+// ───────────────────────── Story banks ─────────────────────────
+// Each storyline supplies its own prose. After the Silence's lines live above; Ashfall's in mockAshfall.ts.
+
+export type Place = { name: string; description: string; kind: 'bunker' | 'ruin' | 'settlement' | 'landmark' | 'road' | 'wild' };
+export type Ctx = 'road' | 'camp' | 'shared';
+export interface Bank {
+  world: Record<Ctx, string[]>;
+  road: string[];
+  hold: string[];
+  near: string[];
+  resident: string[];
+  roadside: Place[];
+  nearHome: Place[];
+  /** Line used when a resident discovers a nearby place on their own ({PLACE} is replaced). */
+  nearHomeLine: string;
+  openings: Record<string, string[]>;
+  openingFact: Record<string, string>;
+  openingFraming: Record<string, string>;
+  reflect: Record<string, string[]>;
+  hooksRoad: Hook[];
+  hooksResident: Hook[];
+  freeTime: Record<Ctx, string[]>;
+  tasks: Record<Ctx, string[]>;
+  sharedAuto: string[];
+  dayOpeners: string[];
+  responses: string[];
+  convergence: Record<string, string[]>;
+  convergenceEvents: { knowledge: string; resolveObjectives: string[]; relationNote: string; framing: string; summary: string };
+  /** Extra per-POV paragraphs at the meeting (e.g. what the resident prepared). */
+  convergenceExtra?: (input: StoryMasterInput, pov: Who) => string[];
+  /** Scripted openings for checkpoints, keyed by Scene.openingKey. */
+  scripted: Record<string, { lines: Record<string, string[]>; knowledge: string; framing: string; summary: string }>;
+  /** Milestones a reader's words can bring about in a shared scene, in priority order. */
+  milestoneBeats: { id: string; intent: RegExp; text: string; knowledge?: string; relationshipLabel?: string; npc?: { name: string; description: string } }[];
+  /** What happens to an intimate gesture when no milestone allows it. */
+  closenessFallback: string;
+  leadLine: string;
+  leadFact: string;
+  buildLine: string;
+  buildFact: string;
+  /** A deliberate message to the other character (radio, a letter by courier...). */
+  signal: { intent: RegExp; kind: 'radio' | 'traveler'; line: (quote: string | null) => string; fact: (quote: string | null) => string; perceivable: (quote: string | null) => string } | null;
+  finds: { key: string; name: string; category: 'food' | 'water' | 'equipment' | 'ammunition' | 'medical' | 'misc'; unit: string; delta: number; reason: string }[];
+  foodKey: { key: string; name: string; unit: string };
+  rest: Record<'road' | 'camp', { text: string; clue: string | null }>;
+  /** Places and finds a reader can uncover by acting (e.g. what lies beneath the pump station). */
+  discoveries: { intent: RegExp; requiresKnown: string; place: Place; text: string; fact: string; ctx: Ctx }[];
+  /** Resident actions worth remembering for the meeting (e.g. preparing the guest room). */
+  track?: { intent: RegExp; prefix: string };
+  /** Heading words that mean "keep travelling" when the Story Master carries a traveller on. */
+  headingTravel: RegExp;
+  residentJoins: boolean;
+  people: Record<string, { name: string; description: string; hiddenMotive: string }[]>;
+  parts: { A: string[]; B: string[]; C: string[]; D: string[] };
+  echoWeave: (kind: 'resident' | 'traveller', facts: string[], pov: Who) => string;
+  deliveryWeave: (kind: string, perceivable: string, pov: Who) => string;
+}
+
+export const AFTER_BANK: Bank = {
+  world: { road: WORLD, camp: WORLD, shared: WORLD },
+  road: ROAD,
+  hold: HOLD,
+  near: NEAR,
+  resident: CAMP,
+  roadside: ROADSIDE,
+  nearHome: NEAR_HOME,
+  nearHomeLine: 'The scouts brought back word of {PLACE}',
+  openings: OPENINGS,
+  openingFact: { other: 'Emerged from {ORIGIN} into daylight.' },
+  openingFraming: {
+    tracy: 'The women of 412 are waiting on Tracy’s first word in daylight.',
+    dean: 'The hillside, the road below, a hundred miles to go. Dean’s first day on the surface starts now.',
+    other: '{N} is on the surface, alone, with the whole day ahead.',
+  },
+  reflect: REFLECT,
+  hooksRoad: HOOKS_ROAD,
+  hooksResident: HOOKS_CAMP,
+  freeTime: FREE_TIME,
+  tasks: TASKS,
+  sharedAuto: SHARED_AUTO,
+  dayOpeners: DAY_OPENERS,
+  responses: RESPONSES,
+  convergence: CONVERGENCE,
+  convergenceEvents: {
+    knowledge: 'The traveller has reached Bunker 412.',
+    resolveObjectives: ['follow the exit order', 'prepare for the traveller'],
+    relationNote: 'First meeting at the gate of 412.',
+    framing: 'The traveller and the camp, face to face at the gate of 412. Nobody has spoken yet.',
+    summary: '[shared] The roads met at 412.',
+  },
+  scripted: {},
+  milestoneBeats: [
+    { id: 'interrupted-moment', intent: INTENTS.closeness, text: INTERRUPTED, relationshipLabel: 'Unspoken' },
+    { id: 'destination-chosen', intent: INTENTS.relocate, text: 'By the time the fire burned down they had a name circled on the map, and a reason, and a plan to tell the others in the morning. When they did, nobody argued for long. Even Elias only asked when they would leave.', knowledge: 'A destination has been chosen. The whole camp will move.' },
+    { id: 'home-found', intent: INTENTS.relocate, text: 'They stood at the top of the rise and looked at it for a long time — the walls still standing, the river below, the fields gone wild but good — and nobody had to say it. This was the place.' },
+    { id: 'community-stands', intent: INTENTS.build, text: '' },
+    { id: 'council-evidence', intent: INTENTS.radio, text: 'And then, under the static, something answered in a voice too even to be human, reading out a string of numbers that Abe went white to hear. Bunker numbers. Theirs among them.' },
+  ],
+  closenessFallback: 'It was not the time, and they both knew it. {N} stepped back first, or {X} did; afterwards neither could have said. The moment closed politely over itself, like water.',
+  leadLine: 'The group gathered in a loose half-circle, the way people do when they are not yet sure they are a group. {N} spoke plainly. {S} did not promise them safety; {s} promised them a plan, and that, it turned out, was what they had been starving for.',
+  leadFact: 'The group agreed on watches and duties.',
+  buildLine: 'They built it the way people build things when there is no one left to hire: badly at first, then better. Salvaged sheet metal for a roof, pallets for walls, a tarp stretched over the gaps and weighted with stones. By the end of the second day it stood — small, crooked, and dry.',
+  buildFact: 'Built a shelter from salvaged metal, pallets and tarp.',
+  signal: {
+    intent: INTENTS.radio,
+    kind: 'radio',
+    line: (q) => `The static answered with static. ${q ? 'Whatever was out there, it had heard; whether anyone would answer was another matter.' : 'But for a moment it seemed to listen.'}`,
+    fact: (q) => (q ? `Broadcast on the hand radio: “${q.slice(0, 120)}”` : 'Tried the hand radio.'),
+    perceivable: (q) => (q ? `A voice broke through the static on the hand radio, ragged and far away: “${q.slice(0, 200)}”` : 'A voice broke through the static on the hand radio — too faint for words, but unmistakably human.'),
+  },
+  finds: [
+    { key: 'ration-pack', name: 'Ration packs', category: 'food', unit: 'packs', delta: 2, reason: 'Found in a sealed cupboard' },
+    { key: 'water', name: 'Water', category: 'water', unit: 'litres', delta: 3, reason: 'Collected from a rain barrel' },
+    { key: 'rounds-22', name: '.22 rounds', category: 'ammunition', unit: 'rounds', delta: 18, reason: 'A box behind a counter' },
+    { key: 'copper-wire', name: 'Copper wire', category: 'equipment', unit: 'spool', delta: 1, reason: 'Salvaged from a junction box' },
+  ],
+  foodKey: { key: 'ration-pack', name: 'Ration packs', unit: 'packs' },
+  rest: {
+    road: { text: 'Night came on the way it does now — total, starry, enormous. Near dawn, a light moved slowly across the far hills, too steady to be a fire, too low to be a star. It did not come closer.', clue: 'A steady, slow-moving light crossed the far hills before dawn. Machine?' },
+    camp: { text: 'Night came on the way it does now — total, starry, enormous. Near dawn, a light moved slowly across the far hills, too steady to be a fire, too low to be a star. It did not come closer.', clue: 'A steady, slow-moving light crossed the far hills before dawn. Machine?' },
+  },
+  discoveries: [],
+  headingTravel: /412/,
+  residentJoins: true,
+  people: PEOPLE,
+  parts: { A: PART_A, B: PART_B, C: PART_C, D: PART_D },
+  echoWeave: (kind, facts, pov) =>
+    kind === 'resident'
+      ? `Elias unlocked the tin box at last and took out the Traveller’s annex: three typed pages, soft at the folds, that the elders had read so often they no longer needed to. “We don’t know much,” he said, and his finger found a line near the bottom of the last page. “But we know this.” ${facts.map((f) => `“${f}”`).join(' And then, further down: ')} ${pov.name} read it twice. It was a strange thing, to know that about a man she had never met. Stranger still to wonder who had written it down.`
+      : `The man at the crossroads had come down from the north a week before, and he talked the way lonely people talk, all at once. “That camp up the pylon valley? Women, mostly. Run by a girl — couldn’t be more than twenty.” He spat into the fire. “Heard tell ${facts.map((f) => f.charAt(0).toLowerCase() + f.slice(1).replace(/\.$/, '')).join(', and that ')}.” ${pov.name} said nothing. But he found he was thinking about it long after the man had gone to sleep.`,
+  deliveryWeave: (kind, perceivable, pov) => {
+    const W = pron(pov.id);
+    if (kind === 'radio') return `Later, when the light was going, the hand radio on ${pov.name}’s belt crackled without being touched. ${W.S} fumbled it up to ${W.p} ear. ${perceivable} Then static again, washing it away. ${pov.name} stood very still for a long time, holding the little machine as if it were something alive.`;
+    if (kind === 'traveler') return `Word came before the evening meal, carried breathless up the slope by one of the lookouts. ${perceivable} ${pov.name} listened to all of it without a word, and afterwards stood a long time at the edge of camp, looking down the south road.`;
+    return `There was something else, too, that ${pov.name} could not stop thinking about. ${perceivable}`;
+  },
+};
+
+const BANKS: Record<string, Bank> = { 'after-the-silence': AFTER_BANK, [ASHFALL_BANK_ID]: ASHFALL_BANK };
+
 // ───────────────────────── Generation ─────────────────────────
 
 export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
+  const B = BANKS[input.scenario.id] ?? AFTER_BANK;
   const persp = input.perspective;
   const first = persp[0];
   const seed = hash32(JSON.stringify([input.scene, input.playerInputs, input.deliveries, persp.map((p) => p.id), input.summary.length, input.arc.act]));
@@ -344,9 +487,9 @@ export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
   const has = (k: keyof typeof INTENTS, src = text) => INTENTS[k].test(src);
   const journey = input.journey[first.name];
   const gate = input.journeyGate[first.name];
-  const knownNames = new Set(input.knownLocations.map((l) => l.name));
+  const knownNames = new Set(input.knownLocations.map((l) => l.name.toLowerCase()));
   const knownPeople = new Set(input.knownPeople.map((p) => p.name));
-  const ctx: 'road' | 'camp' | 'shared' = input.scene.shared ? 'shared' : first.id === 'tracy' || !journey ? 'camp' : 'road';
+  const ctx: Ctx = input.scene.shared ? 'shared' : !journey ? 'camp' : 'road';
   const allowed = new Set(input.arc.allowedMilestones.map((m) => m.id));
   // Never reuse a paragraph that is already anywhere in these readers' novels.
   const used = new Set(input.usedParagraphs ?? []);
@@ -368,21 +511,22 @@ export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
   const push = (t: string | null) => {
     if (t) core.push(t);
   };
+  const lower1 = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
   const travel = (miles: number) => {
-    const pool = journey ? ROADSIDE : NEAR_HOME;
-    const next = pool.find((l) => !knownNames.has(l.name));
+    const pool = journey ? B.roadside : B.nearHome;
+    const next = pool.find((l) => !knownNames.has(l.name.toLowerCase()));
     const holding = journey && gate === 'hold' && journey.milesRemaining - miles <= 12;
-    push(fresh(holding ? HOLD : ROAD, 6));
+    push(fresh(holding ? B.hold : B.road, 6));
     if (journey) {
       const m = holding ? Math.min(miles, 3) : miles;
       ev.milesTravelled = m;
       const left = Math.max(0, journey.milesRemaining - m);
-      if (left <= 20 && !holding) push(fresh(NEAR));
+      if (left <= 20 && !holding) push(fresh(B.near));
       ev.knowledge!.push({ kind: 'event', text: holding ? `Delayed on the road. Roughly ${journey.milesRemaining} miles still to ${journey.label}.` : `Covered about ${m} miles. Roughly ${Math.max(left, gate === 'hold' ? 8 : 0)} remain to ${journey.label}.` });
     }
     if (next && !holding) {
-      core.push(`Toward evening, ${next.name} came into view: ${next.description.charAt(0).toLowerCase()}${next.description.slice(1)}`);
+      core.push(`Toward evening, ${next.name} came into view: ${lower1(next.description)}`);
       ev.discoverLocations = [{ ...next }];
       ev.moveTo = next.name;
     }
@@ -390,12 +534,12 @@ export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
   };
 
   const meet = (joins: boolean) => {
-    const pool = PEOPLE[first.id] ?? PEOPLE.other;
+    const pool = B.people[first.id] ?? B.people.other ?? [];
     const npc = pool.find((n) => !knownPeople.has(n.name));
     if (!npc) return false;
     core.push(
-      `That was how {N} came to know ${npc.name} — ${npc.description.charAt(0).toLowerCase()}${npc.description.slice(1, -1)}. ${pick(
-        ['There was a long, measuring look, the kind that weighs a person down to the ounce. Then, grudgingly, a nod.', 'For a while there was only wariness. Then something softened, as if remembering that talking to people used to be ordinary.'],
+      `That was how {N} came to know ${npc.name} — ${lower1(npc.description).replace(/\.$/, '')}. ${pick(
+        ['There was a long, measuring look, the kind that weighs a person down to the ounce. Then, grudgingly, a nod.', 'For a while there was only wariness. Then something softened, as if remembering that talking to strangers used to be ordinary.'],
         seed,
         4,
       )}${joins ? ` By the end of it, ${npc.name.split(' ')[0]} had decided to stay close to {N} — for now.` : ''}`,
@@ -405,104 +549,104 @@ export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
     return true;
   };
 
+  // ── Scripted openings (developer checkpoints) ──
+  const scripted = input.isOpening && input.scene.openingKey ? B.scripted[input.scene.openingKey] : undefined;
+  if (scripted) {
+    const out = Object.fromEntries(persp.map((p) => [p.id, (scripted.lines[p.id] ?? scripted.lines.other ?? []).map((l) => fill(l, p, persp.find((x) => x.id !== p.id))).join('\n\n')]));
+    return {
+      prose: out[first.id],
+      povProse: input.scene.shared ? out : undefined,
+      events: { knowledge: [{ kind: 'event', text: scripted.knowledge }], hoursElapsed: 0, nextDecision: 'player', moment: { kind: 'turning-point', framing: fill(scripted.framing, first, other0) }, summary: summarise(input, scripted.summary) },
+    };
+  }
+
   // ── Openings ──
-  if (input.isOpening && input.scene.shared && isFresh((CONVERGENCE[first.id] ?? CONVERGENCE.other)[0])) {
+  if (input.isOpening && input.scene.shared && isFresh((B.convergence[first.id] ?? B.convergence.other)[0])) {
     const out: Record<string, string> = {};
     for (const p of persp) {
       const other = persp.find((x) => x.id !== p.id);
-      out[p.id] = [...(CONVERGENCE[p.id] ?? CONVERGENCE.other).map((l) => fill(l, p, other)), ...weave(input, p)].join('\n\n');
+      out[p.id] = [...(B.convergence[p.id] ?? B.convergence.other).map((l) => fill(l, p, other)), ...(B.convergenceExtra?.(input, p) ?? []), ...weave(B, input, p)].join('\n\n');
     }
+    const ce = B.convergenceEvents;
     return {
       prose: out[first.id],
       povProse: out,
       events: {
-        knowledge: [{ kind: 'event', text: 'The traveller has reached Bunker 412.' }],
-        resolveObjectives: ['follow the exit order', 'prepare for the traveller'],
-        relationships: persp.map((p) => ({ toName: p.name, label: 'Stranger', note: 'First meeting at the gate of 412.' })),
+        knowledge: [{ kind: 'event', text: ce.knowledge }],
+        resolveObjectives: ce.resolveObjectives,
+        relationships: persp.map((p) => ({ toName: p.name, label: 'Stranger', note: ce.relationNote })),
         hoursElapsed: 1,
         nextDecision: 'player',
-        moment: { kind: 'turning-point', framing: 'The traveller and the camp, face to face at the gate of 412. Nobody has spoken yet.' },
-        summary: summarise(input, '[shared] The roads met at 412.'),
+        moment: { kind: 'turning-point', framing: ce.framing },
+        summary: summarise(input, ce.summary),
       },
     };
   }
   if (input.isOpening && !input.scene.shared && input.scene.chapter === 1) {
-    const lines = (OPENINGS[first.id] ?? OPENINGS.other).map((l) => fill(l, first));
-    ev.knowledge!.push({ kind: 'event', text: `Emerged from ${first.origin} into daylight.` });
-    const framing = first.id === 'tracy' ? 'The women of 412 are waiting on Tracy’s first word in daylight.' : journey ? 'The hillside, the road below, a hundred miles to go. Dean’s first day on the surface starts now.' : '{N} is on the surface, alone, with the whole day ahead.';
-    return { prose: [...lines, ...weave(input, first)].join('\n\n'), events: { ...ev, hoursElapsed: 0, nextDecision: 'player', moment: { kind: 'task', framing: fill(framing, first) }, summary: summarise(input, 'The story begins.') } };
+    const lines = (B.openings[first.id] ?? B.openings.other).map((l) => fill(l, first));
+    ev.knowledge!.push({ kind: 'event', text: fill(B.openingFact[first.id] ?? B.openingFact.other ?? 'The story begins.', first).replace('{ORIGIN}', first.origin) });
+    const framing = B.openingFraming[first.id] ?? B.openingFraming.other;
+    return { prose: [...lines, ...weave(B, input, first)].join('\n\n'), events: { ...ev, hoursElapsed: 0, nextDecision: 'player', moment: { kind: 'task', framing: fill(framing, first) }, summary: summarise(input, 'The story begins.') } };
   }
   if (input.isOpening) {
-    push(fresh(DAY_OPENERS));
+    push(fresh(B.dayOpeners));
     ev.hoursElapsed = 8;
   }
 
   // ── The reader's passage: honour it, then show what the world gives back ──
   if (inputs.length) {
-    push(fresh(RESPONSES));
-    if (has('closeness') && input.scene.shared) {
-      if (allowed.has('interrupted-moment')) {
-        core.push(INTERRUPTED);
-        milestone = 'interrupted-moment';
-        ev.relationships = persp.map((p) => ({ toName: p.name, label: 'Unspoken', note: 'Almost. Interrupted.' }));
-      } else {
-        core.push('It was not the time, and they both knew it. {N} stepped back first, or {X} did; afterwards neither could have said. The moment closed politely over itself, like water.');
-      }
-    }
-    if (has('relocate') && input.scene.shared && allowed.has('destination-chosen')) {
-      core.push('By the time the fire burned down they had a name circled on the map, and a reason, and a plan to tell the others in the morning. When they did, nobody argued for long. Even Elias only asked when they would leave.');
-      milestone = 'destination-chosen';
-      ev.knowledge!.push({ kind: 'event', text: 'A destination has been chosen. The whole camp will move.' });
-    }
-    if (has('relocate') && input.scene.shared && allowed.has('home-found')) {
-      core.push('They stood at the top of the rise and looked at it for a long time — the walls still standing, the river below, the fields gone wild but good — and nobody had to say it. This was the place.');
-      milestone = 'home-found';
+    push(fresh(B.responses));
+    if (input.scene.shared) {
+      const beat = B.milestoneBeats.find((m) => allowed.has(m.id) && m.intent.test(text));
+      if (beat) {
+        if (beat.text) core.push(beat.text);
+        milestone = beat.id;
+        if (beat.knowledge) ev.knowledge!.push({ kind: 'event', text: beat.knowledge });
+        if (beat.relationshipLabel) ev.relationships = persp.map((p) => ({ toName: p.name, label: beat.relationshipLabel!, note: '' }));
+        if (beat.npc) ev.npcs = [{ name: beat.npc.name, description: beat.npc.description, joinsGroup: false }];
+      } else if (has('closeness')) core.push(B.closenessFallback);
     }
     if (has('lead')) {
-      core.push('The group gathered in a loose half-circle, the way people do when they are not yet sure they are a group. {N} spoke plainly. {S} did not promise them safety; {s} promised them a plan, and that, it turned out, was what they had been starving for.');
-      ev.knowledge!.push({ kind: 'event', text: 'The group agreed on watches and duties.' });
+      core.push(B.leadLine);
+      ev.knowledge!.push({ kind: 'event', text: B.leadFact });
       ev.hoursElapsed = 4;
     }
     if (has('build')) {
-      core.push('They built it the way people build things when there is no one left to hire: badly at first, then better. Salvaged sheet metal for a roof, pallets for walls, a tarp stretched over the gaps and weighted with stones. By the end of the second day it stood — small, crooked, and dry.');
-      ev.knowledge!.push({ kind: 'event', text: 'Built a shelter from salvaged metal, pallets and tarp.' });
+      core.push(B.buildLine);
+      ev.knowledge!.push({ kind: 'event', text: B.buildFact });
       ev.hoursElapsed = Math.max(ev.hoursElapsed ?? 0, 16);
-      if (input.scene.shared && allowed.has('community-stands')) milestone = 'community-stands';
     }
-    if (has('radio')) {
+    if (B.signal && B.signal.intent.test(text)) {
       const quote = inputs.map((i) => quoteOf(i.text!)).find(Boolean) ?? null;
-      core.push(`The static answered with static. ${quote ? 'Whatever was out there, it had heard; whether anyone would answer was another matter.' : 'But for a moment it seemed to listen.'}`);
-      ev.knowledge!.push({ kind: 'event', text: quote ? `Broadcast on the hand radio: “${quote.slice(0, 120)}”` : 'Tried the hand radio.' });
-      ev.crossEvents = input.otherCharacters.slice(0, 1).map((o) => ({
-        toCharacterId: o.id,
-        kind: 'radio' as const,
-        perceivable: quote ? `A voice broke through the static on the hand radio, ragged and far away: “${quote.slice(0, 200)}”` : 'A voice broke through the static on the hand radio — too faint for words, but unmistakably human.',
-        delayHours: 2,
-      }));
-      if (input.scene.shared && allowed.has('council-evidence')) {
-        core.push('And then, under the static, something answered in a voice too even to be human, reading out a string of numbers that Abe went white to hear. Bunker numbers. Theirs among them.');
-        milestone = 'council-evidence';
-      }
+      core.push(B.signal.line(quote));
+      ev.knowledge!.push({ kind: 'event', text: B.signal.fact(quote) });
+      ev.crossEvents = input.otherCharacters.slice(0, 1).map((o) => ({ toCharacterId: o.id, kind: B.signal!.kind, perceivable: B.signal!.perceivable(quote), delayHours: 2 }));
+    }
+    for (const d of B.discoveries) {
+      if (d.ctx !== ctx || !d.intent.test(text) || knownNames.has(d.place.name.toLowerCase()) || !knownNames.has(d.requiresKnown.toLowerCase())) continue;
+      core.push(d.text);
+      ev.discoverLocations = [...(ev.discoverLocations ?? []), { ...d.place }];
+      ev.moveTo = d.place.name;
+      ev.knowledge!.push({ kind: 'discovery', text: d.fact });
+      ev.hoursElapsed = Math.max(ev.hoursElapsed ?? 0, 3);
+      break;
     }
     if (has('scavenge')) {
-      const finds = [
-        { key: 'ration-pack', name: 'Ration packs', category: 'food' as const, unit: 'packs', delta: 2, reason: 'Found in a sealed cupboard' },
-        { key: 'water', name: 'Water', category: 'water' as const, unit: 'litres', delta: 3, reason: 'Collected from a rain barrel' },
-        { key: 'rounds-22', name: '.22 rounds', category: 'ammunition' as const, unit: 'rounds', delta: 18, reason: 'A box behind a counter' },
-        { key: 'copper-wire', name: 'Copper wire', category: 'equipment' as const, unit: 'spool', delta: 1, reason: 'Salvaged from a junction box' },
-      ];
-      const gains = [pick(finds, seed, 2), pick(finds, seed, 5)].filter((g, i, a) => a.findIndex((x) => x.key === g.key) === i);
-      core.push(`Other hands had been there first, long ago; {N} could tell by the scattered paper, the doors left open. But they had missed ${gains.map((g) => g.name.toLowerCase()).join(' and ')}. Not treasure. Better than treasure.`);
+      const gains = [pick(B.finds, seed, 2), pick(B.finds, seed, 5)].filter((g, i, a) => a.findIndex((x) => x.key === g.key) === i);
+      core.push(`Other hands had been there first, long ago; {N} could tell by what was scattered and what was left open. But they had missed ${gains.map((g) => g.name.toLowerCase()).join(' and ')}. Not treasure. Better than treasure.`);
       ev.inventory!.push(...gains.map((g) => ({ ...g, characterId: inputs[0].characterId })));
       ev.knowledge!.push({ kind: 'discovery', text: `Found ${gains.map((g) => g.name.toLowerCase()).join(' and ')}.` });
       ev.hoursElapsed = 3;
     }
-    if (has('eat')) ev.inventory!.push({ key: 'ration-pack', name: 'Ration packs', category: 'food', unit: 'packs', delta: -1, reason: 'Eaten', characterId: inputs[0].characterId });
-    if (has('talk') && !input.scene.shared) meet(/\b(join|come with|stay|invite\w*|together)\b/.test(text));
+    if (has('eat')) ev.inventory!.push({ ...B.foodKey, category: 'food', delta: -1, reason: 'Eaten', characterId: inputs[0].characterId });
+    if (B.track && !input.scene.shared)
+      for (const i of inputs) if (B.track.intent.test(i.text!)) ev.knowledge!.push({ kind: 'event', text: `${B.track.prefix} ${toNovelProse(i.text!, { id: i.characterId, name: i.characterName }).slice(0, 200)}` });
+    if (has('talk') && !input.scene.shared) meet(ctx === 'camp' ? B.residentJoins && /\b(join|come with|stay|invite\w*|together)\b/.test(text) : /\b(join|come with|stay|invite\w*|together)\b/.test(text));
     if (has('travel') && ctx === 'road') travel(6 + (seed % 6));
     if (has('rest') && !has('travel') && ctx !== 'shared') {
-      core.push('Night came on the way it does now — total, starry, enormous. Near dawn, a light moved slowly across the far hills, too steady to be a fire, too low to be a star. It did not come closer.');
-      ev.knowledge!.push({ kind: 'clue', text: 'A steady, slow-moving light crossed the far hills before dawn. Machine?' });
+      const r = B.rest[ctx];
+      core.push(r.text);
+      if (r.clue) ev.knowledge!.push({ kind: 'clue', text: r.clue });
       ev.hoursElapsed = 10;
     }
   }
@@ -510,19 +654,19 @@ export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
   // ── Autonomous passages: the story moves on by itself, following each heading ──
   if (input.autonomous && !input.isOpening) {
     if (ctx === 'shared') {
-      push(fresh(SHARED_AUTO, 1));
+      push(fresh(B.sharedAuto, 1));
       ev.hoursElapsed = 8;
-    } else if (ctx === 'road' && (has('travel', heading) || /412/.test(heading))) {
+    } else if (ctx === 'road' && (has('travel', heading) || B.headingTravel.test(heading))) {
       travel(6 + (seed % 6));
       if (seed % 3 === 0) meet(false);
-      if (seed % 2 === 0) ev.inventory!.push({ key: 'ration-pack', name: 'Ration packs', category: 'food', unit: 'packs', delta: -1, reason: 'Eaten on the road', characterId: first.id });
+      if (seed % 2 === 0) ev.inventory!.push({ ...B.foodKey, category: 'food', delta: -1, reason: 'Eaten on the road', characterId: first.id });
     } else {
-      push(fresh(CAMP, 3));
-      if (seed % 2 === 0) meet(true);
-      const next = NEAR_HOME.find((l) => !knownNames.has(l.name));
+      push(fresh(B.resident, 3));
+      if (seed % 2 === 0) meet(B.residentJoins);
+      const next = B.nearHome.find((l) => !knownNames.has(l.name.toLowerCase()));
       if (next && seed % 3 !== 0) {
         ev.discoverLocations = [{ ...next }];
-        core.push(`The scouts brought back word of ${next.name}: ${next.description.charAt(0).toLowerCase()}${next.description.slice(1)}`);
+        core.push(`${B.nearHomeLine.replace('{PLACE}', next.name)}: ${lower1(next.description)}`);
       }
       ev.hoursElapsed = 12;
     }
@@ -532,15 +676,15 @@ export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
   for (const p of input.playerInputs.filter((p) => p.pass && input.scene.shared)) core.push(`${p.characterName} let the moment go by in silence, watching.`);
 
   // ── The next writing moment: Free Time when due, otherwise a task or a turning point ──
-  const hookPool = ctx === 'shared' ? [] : ctx === 'road' ? HOOKS_ROAD : HOOKS_CAMP;
+  const hookPool = ctx === 'shared' ? [] : ctx === 'road' ? B.hooksRoad : B.hooksResident;
   const hookObj = hookPool.map((_, i) => hookPool[(seed + 8 * 7919 + i) % hookPool.length]).find((h) => isFresh(h.text)) ?? null;
   let moment: Moment;
   let hookText: string | null = null;
-  if (input.freeTimeDue && (seed % 2 === 0 || !hookObj)) moment = { kind: 'free-time', framing: fill(pick(FREE_TIME[ctx], seed), first, other0) };
+  if (input.freeTimeDue && (seed % 2 === 0 || !hookObj)) moment = { kind: 'free-time', framing: fill(pick(B.freeTime[ctx], seed), first, other0) };
   else if (hookObj && seed % 3 !== 1) {
     moment = { kind: hookObj.moment.kind, framing: fill(hookObj.moment.framing, first, other0) };
     hookText = hookObj.text;
-  } else moment = { kind: 'task', framing: fill(pick(TASKS[ctx], seed, 2), first, other0) };
+  } else moment = { kind: 'task', framing: fill(pick(B.tasks[ctx], seed, 2), first, other0) };
   const endChapter = input.scene.beat >= 5 ? { nextTitle: '' } : null;
 
   const render = (pov: Who): string => {
@@ -551,10 +695,10 @@ export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
         const q = quoteOf(i.text!);
         paras.unshift(q ? `“${q}” ${i.characterName} said, and ${pov.name} turned to look at ${pron(i.characterId).o}.` : `${pov.name} watched ${i.characterName}, and did not interrupt.`);
       }
-    paras.push(...weave(input, pov));
+    paras.push(...weave(B, input, pov));
     // Pad toward the target length with stock paragraphs this novel hasn't used. When they run out,
     // a shorter passage is better than a repeated one.
-    const fillers = [...WORLD, ...(REFLECT[pov.id] ?? REFLECT.other)];
+    const fillers = [...B.world[ctx], ...(B.reflect[pov.id] ?? B.reflect.other ?? [])];
     for (let k = 0; k < fillers.length && words(paras.join(' ')) < input.targetWords; k++) {
       const line = fill(fillers[(seed + k) % fillers.length], pov, other);
       const key = keyOf(line);
@@ -562,7 +706,9 @@ export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
       paras.splice(Math.max(1, paras.length - 1), 0, line);
     }
     // Never fall short of a real passage: add assembled connective paragraphs this novel hasn't seen.
-    const assembled = (n: number) => fill(`${PART_A[n % 8]} ${PART_B[Math.floor(n / 8) % 8]}, ${PART_C[Math.floor(n / 64) % 8]}${PART_D[Math.floor(n / 512) % 6]}`, pov, other);
+    const P = B.parts;
+    const nA = P.A.length, nB = P.B.length, nC = P.C.length;
+    const assembled = (n: number) => fill(`${P.A[n % nA]} ${P.B[Math.floor(n / nA) % nB]}, ${P.C[Math.floor(n / (nA * nB)) % nC]}${P.D[Math.floor(n / (nA * nB * nC)) % P.D.length]}`, pov, other);
     for (let k = 0; k < 3072 && (paras.length < 2 || words(paras.join(' ')) < Math.min(input.targetWords, 160)); k++) {
       const line = assembled(seed + k * 37);
       const key = keyOf(line);
@@ -575,7 +721,7 @@ export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
   };
 
   // History the reader established for their own character becomes canon that can echo elsewhere.
-  const BACKSTORY_CUE = /\b(grew up|used to|before (?:the war|all this|the bunker)|my (?:father|mother|dad|mom|brother|sister|wife|husband|family|kids?|son|daughter)|when I was|years ago|back home|I was an? \w+|worked as|lost my)\b/i;
+  const BACKSTORY_CUE = /\b(grew up|used to|before (?:the war|all this|the bunker|the summons|the academy|i came here)|my (?:father|mother|dad|mom|brother|sister|wife|husband|family|kids?|son|daughter|grand\w+)|when I was|years ago|back home|I was an? \w+|worked as|lost my)\b/i;
   const backstory = inputs.flatMap((i) =>
     (i.text!.match(/[^.!?]+[.!?]?/g) ?? [])
       .filter((sentence) => BACKSTORY_CUE.test(sentence))
@@ -591,28 +737,18 @@ export function mockGenerate(input: StoryMasterInput): StoryMasterOutput {
   };
 }
 
-function weave(input: StoryMasterInput, pov: Who): string[] {
+function weave(B: Bank, input: StoryMasterInput, pov: Who): string[] {
   const out: string[] = [];
   const echoes = (input.echoes ?? []).filter((e) => e.toCharacterId === pov.id);
   if (echoes.length) {
     const others = input.otherCharacters;
     const strip = (t: string) => others.reduce((x, o) => x.replace(new RegExp(`\\b${o.name}\\b`, 'g'), o.id === 'dean' ? 'he' : 'she'), t).replace(/^(he|she)\b/, (m) => m.charAt(0).toUpperCase() + m.slice(1));
     const facts = echoes.map((e) => strip(e.fact));
-    if (/annex/i.test(echoes[0].channel))
-      out.push(
-        `Elias unlocked the tin box at last and took out the Traveller\u2019s annex: three typed pages, soft at the folds, that the elders had read so often they no longer needed to. \u201cWe don\u2019t know much,\u201d he said, and his finger found a line near the bottom of the last page. \u201cBut we know this.\u201d ${facts.map((f) => `\u201c${f}\u201d`).join(' And then, further down: ')} ${pov.name} read it twice. It was a strange thing, to know that about a man she had never met. Stranger still to wonder who had written it down.`,
-      );
-    else
-      out.push(
-        `The man at the crossroads had come down from the north a week before, and he talked the way lonely people talk, all at once. \u201cThat camp up the pylon valley? Women, mostly. Run by a girl \u2014 couldn\u2019t be more than twenty.\u201d He spat into the fire. \u201cHeard tell ${facts.map((f) => f.charAt(0).toLowerCase() + f.slice(1).replace(/\.$/, '')).join(', and that ')}.\u201d ${pov.name} said nothing. But he found he was thinking about it long after the man had gone to sleep.`,
-      );
+    // The engine sends the channel; a resident learns about the traveller, and vice versa.
+    const aboutTraveller = input.journey[pov.name] == null;
+    out.push(B.echoWeave(aboutTraveller ? 'resident' : 'traveller', facts, pov));
   }
-  for (const d of input.deliveries.filter((d) => d.toCharacterId === pov.id)) {
-    const W = pron(pov.id);
-    if (d.kind === 'radio') out.push(`Later, when the light was going, the hand radio on ${pov.name}’s belt crackled without being touched. ${W.S} fumbled it up to ${W.p} ear. ${d.perceivable} Then static again, washing it away. ${pov.name} stood very still for a long time, holding the little machine as if it were something alive.`);
-    else if (d.kind === 'traveler') out.push(`Word came before the evening meal, carried breathless up the slope by one of the lookouts. ${d.perceivable} ${pov.name} listened to all of it without a word, and afterwards stood a long time at the edge of camp, looking down the south road.`);
-    else out.push(`There was something else, too, that ${pov.name} could not stop thinking about. ${d.perceivable}`);
-  }
+  for (const d of input.deliveries.filter((d) => d.toCharacterId === pov.id)) out.push(B.deliveryWeave(d.kind, d.perceivable, pov));
   return out;
 }
 

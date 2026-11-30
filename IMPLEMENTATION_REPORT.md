@@ -96,3 +96,22 @@ Reported: the same paragraphs ("At night he took the order out…", "There were 
 - The mock's banks of world, road, camp and shared lines are much larger. It also assembles new connective lines from parts (more than 2,000 combinations), and writes a shorter passage rather than repeat itself.
 - The convergence scene is written only once.
 - New test: a long two-player run checks every paragraph in both novels for duplicates (21 tests in total).
+
+## Revision 7: Ashfall, Netlify Blobs, and a second storyline
+
+**Ashfall: The Forgotten Lineage** is added as a selectable campaign (`ashfall-forgotten-lineage`). After the Silence and every existing save are untouched.
+- Its canon follows the Ashfall Campaign Master Prompt. Every lore line is tagged `recovered` / `authored` / `unknown` and sent to the Story Master as `scenario.lore`. Tracy replaces Elian; Mara Vell is a separate NPC (with a server-only secret); Aldren, Evelyn and Corvin are seeded (Corvin's role is unresolved); Rowan stays unmet until the Valley.
+- Separate openings: Dean starts before the summons ("The Summons") with a 90-mile journey to the Academy; Tracy starts at the Academy three days before ("Three Days Before"), as Arrival Steward, with the unexplained reserved room.
+- Hard rules for this story (`scenario.rules`): only NPCs are voiced; the Story Master never writes Dean's or Tracy's speech, thoughts, consent or choices; knowledge stays separate; romance is never scripted. The built-in (mock) Story Master's Ashfall lines follow the same rules.
+- Acts: Two Roads to the Academy → The Welcome (tour, missing chair) → The Hall of Callings (Hall, Valley/Rowan) → What the Valley Holds → The Forgotten Lineage. Milestones are gated as before.
+- The meeting at "At the Academy Gates" reflects what Tracy prepared beforehand, and Aldren welcomes Mara home if she came with Dean.
+- Developer checkpoint `valley-before-rowan`: only when the server allows it (`ALLOW_DEV_CHECKPOINTS=true`, local dev or the standalone preview); the menu shows it with `?dev=1`.
+- New art (Higgsfield GPT Image 2.6): the Ashfall cover, the road, the Academy, the Chamber, the gates, the Valley.
+
+**Engine made story-generic:** chapter titles, chapter art, convergence title, art and notice, approach signs, echo channels and triggers, and kit wording all come from the scenario. There is a public `catalog.ts` for the menu, so the client never imports Story Master canon. The New Story page has a story picker; the Lobby and Library use each story's art and covers.
+
+**Netlify fix:** with `ALLOW_MEMORY_STORE`, the API function and the background generator ran as separate instances with separate memory, so no page was ever written. Without Supabase, Netlify now uses **Netlify Blobs** (`src/server/blobsStore.ts`): durable, shared by both functions, with compare-and-swap commits on the ETag. Tested against Netlify's local Blobs server.
+
+**Also fixed:** FileStore used one shared temp file per story, so two simultaneous commits could fail their rename. Each write now uses a unique temp file (affects the Replit and dev servers).
+
+Tests: 31 unit tests (including 9 for the Ashfall acceptance criteria and 1 for Blobs), the two-browser After the Silence run, a new two-browser Ashfall run (dev server and the Replit Node server), and the standalone preview.
