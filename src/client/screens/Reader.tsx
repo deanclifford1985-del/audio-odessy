@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ClientStoryView, Passage } from '../../shared/types';
 import { ApiError, newIdempotencyKey } from '../api';
 import { chapterArt } from '../art';
-import { Compass, Flourish, IconBag, IconChevron, IconChevronLeft, IconHome, IconJournal, IconMap, IconPeople, IconQuill } from '../icons';
+import { Compass, Flourish, IconBag, IconChevron, IconChevronLeft, IconHome, IconJournal, IconMap, IconPeople, IconQuill, IconUnfold } from '../icons';
 import { SPEED_CPS, useSettings } from '../settings';
 import type { StoryHandle } from '../useStory';
 import { Panel, type PanelKind } from './Panels';
@@ -616,6 +616,37 @@ function Ribbon({ view, token, handle, me }: { view: ClientStoryView; token: str
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
+  // Phones: a compact dock pinned to the bottom of the screen (above the keyboard); the textarea opens on demand.
+  const compact = useMedia('(max-width: 899px), (max-aspect-ratio: 11/10)');
+  const [composing, setComposing] = useState(() => !!draft.text);
+  const dockRef = useRef<HTMLFormElement | null>(null);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const el = dockRef.current;
+    if (!compact || !el) {
+      root.style.removeProperty('--dock-h');
+      return;
+    }
+    const ro = new ResizeObserver(() => root.style.setProperty('--dock-h', `${el.offsetHeight}px`));
+    ro.observe(el);
+    root.style.setProperty('--dock-h', `${el.offsetHeight}px`);
+    // Keep the dock above the on-screen keyboard (iOS shrinks the visual viewport, not the layout one).
+    const vv = window.visualViewport;
+    const onVV = () => {
+      const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      root.style.setProperty('--kb', `${Math.round(kb)}px`);
+    };
+    vv?.addEventListener('resize', onVV);
+    vv?.addEventListener('scroll', onVV);
+    onVV();
+    return () => {
+      ro.disconnect();
+      vv?.removeEventListener('resize', onVV);
+      vv?.removeEventListener('scroll', onVV);
+      root.style.removeProperty('--dock-h');
+      root.style.removeProperty('--kb');
+    };
+  }, [compact, open, composing]);
   const pending = useRef<{ what: string; key: string } | null>(null);
   useEffect(() => {
     try {
@@ -636,6 +667,7 @@ function Ribbon({ view, token, handle, me }: { view: ClientStoryView; token: str
       pending.current = null;
       localStorage.removeItem(storageKey);
       setDraft({ text: '', key: null });
+      setComposing(false);
       handle.setView(r.view);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'stale') await handle.refresh();
@@ -654,9 +686,36 @@ function Ribbon({ view, token, handle, me }: { view: ClientStoryView; token: str
       </div>
     );
 
+  const continueLabel = busy === 'pass' ? 'Unfolding…' : 'Let the Story Master continue';
+  const continueBtn = (
+    <button
+      type="button"
+      className="leather leather--small leather--quiet ribbon__continue"
+      disabled={!!busy}
+      onClick={() => send('pass', { pass: true })}
+      title={view.scene?.shared ? 'Let this moment pass and let the Story Master carry the scene on' : 'Leave this moment to the Story Master'}
+    >
+      <span className="leather__icon">
+        <IconUnfold />
+      </span>
+      <span className="leather__label">{continueLabel}</span>
+    </button>
+  );
+  const showText = !compact || composing;
+
+  if (!open)
+    return (
+      <div className={`ribbon ribbon--closed${compact ? ' ribbon--dock' : ''}`} ref={dockRef as never}>
+        <button type="button" className="linkbtn" onClick={() => setOpen(true)}>
+          Continue {me ? `${me}’s` : 'your'} story
+        </button>
+      </div>
+    );
+
   return (
     <form
-      className={`ribbon ribbon--${moment?.kind ?? 'task'}`}
+      ref={dockRef}
+      className={`ribbon ribbon--${moment?.kind ?? 'task'}${compact ? ' ribbon--dock' : ''}${showText ? ' is-composing' : ''}`}
       onSubmit={(e) => {
         e.preventDefault();
         if (!draft.text.trim()) return setErr('Write what happens next — a few lines is enough.');
@@ -673,32 +732,49 @@ function Ribbon({ view, token, handle, me }: { view: ClientStoryView; token: str
         </label>
       </div>
       {moment?.framing && <p className="ribbon__framing">{moment.framing}</p>}
-      <div className="ribbon__row">
-        <textarea
-          id="ribbon-text"
-          className="ribbon__text"
-          value={draft.text}
-          onChange={(e) => setDraft({ text: e.target.value, key: null })}
-          placeholder={`What does ${me || 'your character'} do? Write it any way you like \u2014 \u201cI go outside to get some air\u201d works. The Story Master writes it into the story.`}
-          rows={3}
-          maxLength={4000}
-          disabled={!!busy}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.currentTarget.form as HTMLFormElement).requestSubmit();
-          }}
-        />
-        <button type="submit" className="leather leather--small" disabled={!!busy}>
-          <span className="leather__icon">
-            <IconQuill />
-          </span>
-          <span className="leather__label">{busy === 'text' ? 'Inking…' : 'Add to the story'}</span>
-        </button>
-      </div>
-      <div className="ribbon__actions">
-        <button type="button" className="linkbtn" disabled={!!busy} onClick={() => send('pass', { pass: true })} title="Let the Story Master continue without you">
-          {busy === 'pass' ? 'Unfolding…' : view.scene?.shared ? 'Let this moment pass' : 'Let the story unfold'}
-        </button>
-      </div>
+      {showText ? (
+        <div className="ribbon__row">
+          <textarea
+            id="ribbon-text"
+            className="ribbon__text"
+            value={draft.text}
+            onChange={(e) => setDraft({ text: e.target.value, key: null })}
+            placeholder={`What does ${me || 'your character'} do? Write it any way you like — “I go outside to get some air” works. The Story Master writes it into the story.`}
+            rows={compact ? 2 : 3}
+            maxLength={4000}
+            disabled={!!busy}
+            autoFocus={compact}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.currentTarget.form as HTMLFormElement).requestSubmit();
+            }}
+          />
+          <div className="ribbon__buttons">
+            <button type="submit" className="leather leather--small" disabled={!!busy}>
+              <span className="leather__icon">
+                <IconQuill />
+              </span>
+              <span className="leather__label">{busy === 'text' ? 'Inking…' : 'Add to the story'}</span>
+            </button>
+            {compact ? (
+              <button type="button" className="linkbtn ribbon__cancel" disabled={!!busy} onClick={() => setComposing(false)}>
+                Not now
+              </button>
+            ) : (
+              continueBtn
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="ribbon__buttons ribbon__buttons--dock">
+          <button type="button" className="leather leather--small" disabled={!!busy} onClick={() => setComposing(true)}>
+            <span className="leather__icon">
+              <IconQuill />
+            </span>
+            <span className="leather__label">Write your own</span>
+          </button>
+          {continueBtn}
+        </div>
+      )}
       {err && (
         <p className="form__error" role="alert">
           {err}

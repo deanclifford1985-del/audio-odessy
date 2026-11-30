@@ -30,6 +30,9 @@ def book_text(page):
 
 def write(page, text):
     wait_for_ribbon(page)
+    own = page.get_by_role('button', name='Write your own')  # phones: the dock opens the textarea on demand
+    if own.count():
+        own.click()
     page.fill('#ribbon-text', text)
     page.get_by_role('button', name=re.compile('Add to the story')).click()
     page.wait_for_selector('#ribbon-prompt', state='detached', timeout=15000)

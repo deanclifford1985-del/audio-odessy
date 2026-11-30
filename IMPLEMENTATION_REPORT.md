@@ -115,3 +115,12 @@ Reported: the same paragraphs ("At night he took the order out…", "There were 
 **Also fixed:** FileStore used one shared temp file per story, so two simultaneous commits could fail their rename. Each write now uses a unique temp file (affects the Replit and dev servers).
 
 Tests: 31 unit tests (including 9 for the Ashfall acceptance criteria and 1 for Blobs), the two-browser After the Silence run, a new two-browser Ashfall run (dev server and the Replit Node server), and the standalone preview.
+
+## Revision 8: phone writing dock and "Let the Story Master continue"
+
+Reported on iPhone: the "Add to the story" button sat below the screen and the page could not scroll to it.
+- On phones the writing ribbon is now a dock pinned to the bottom of the screen. It stays above the on-screen keyboard (tracked with `visualViewport`), and the book shrinks to fit the space that is left (`100dvh`).
+- The dock shows the moment and two always-visible buttons: **Write your own** (opens the textarea, with **Add to the story** / **Not now**) and **Let the Story Master continue**.
+- On desktop, **Let the Story Master continue** is a full button beside **Add to the story**, replacing the small text link.
+- To give the page back to the story on phones: slimmer tabs and pager, and the host's "Finish the novel" hides while the dock is open (fold the dock to reach it).
+- New browser test `tests/e2e/mobile_dock.py` checks an iPhone 14 with Safari toolbars and an iPhone SE: every button on screen, writing works, continuing works.

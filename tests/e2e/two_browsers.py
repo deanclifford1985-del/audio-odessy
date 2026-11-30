@@ -58,7 +58,7 @@ def choose(page, pattern):
 
 def unfold(page):
     wait_for_ribbon(page)
-    page.get_by_role('button', name='Let the story unfold').click()
+    page.get_by_role('button', name='Let the Story Master continue').click()
     page.wait_for_selector('#ribbon-prompt', state='detached', timeout=15000)
     wait_for_ribbon(page)
 

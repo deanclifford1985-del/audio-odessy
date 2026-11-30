@@ -94,6 +94,13 @@ export const IconQuill = (p: SVGProps<SVGSVGElement>) => (
     <path d="M20 3c-1 6-5 10.5-12 12.5M9 12l3.5.5M12 8.5l3 .5" />
   </svg>
 );
+/** Pages turning on their own: the Story Master carries on. */
+export const IconUnfold = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M4 5.5c2.5-1 5.5-1 8 .8 2.5-1.8 5.5-1.8 8-.8V19c-2.5-1-5.5-1-8 .8-2.5-1.8-5.5-1.8-8-.8z" />
+    <path d="M12 6.3v13.5M15 10.5l2.5 2-2.5 2" />
+  </svg>
+);
 export const IconHome = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <path d="M3 11 12 3.5 21 11M5.5 9v11.5h13V9" />
